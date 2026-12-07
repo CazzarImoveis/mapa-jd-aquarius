@@ -71,6 +71,7 @@ h1{font-size:24px;line-height:1.1;margin:0 0 4px;font-weight:700;letter-spacing:
     <div class="swap" role="group" aria-label="Bairro"><button data-a="aq" aria-pressed="true">Jd. Aquarius</button><button data-a="ur" aria-pressed="false">Urbanova</button></div>
     <div class="kpis" id="kpis"></div>
   </div>
+  <div class="edbar" id="edbar" hidden></div>
   <div class="tabs" role="tablist">
     <button role="tab" id="t1" aria-selected="true">Condomínios</button>
     <button role="tab" id="t3" aria-selected="false">Imóveis Cazzar</button>
@@ -107,6 +108,10 @@ aside.det .tabs,aside.det #p1,aside.det #p2,aside.det #p3{display:none!important
 .back{display:flex;align-items:center;gap:8px;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:8px 12px;font-size:15px;font-weight:600;cursor:pointer;margin-bottom:12px}
 .ic{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 18px;cursor:pointer;border-left:3px solid #d9a441}.ic:hover{background:var(--bg)}
 .ic .p{font-size:17px;font-weight:700;color:#b9822a;font-variant-numeric:tabular-nums}.ic .t{font-weight:600;font-size:15px}.ic .s{font-size:13px;color:var(--mute)}
+[hidden]{display:none!important}
+.edbar{padding:10px 18px;background:#fff4d6;color:#5b4210;font-size:13.5px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}.edbar button{border:1px solid #c9a24a;background:#fff;border-radius:8px;min-height:36px;padding:4px 10px;cursor:pointer;font-size:13px}
+.edit{display:flex;gap:6px;margin:8px 0}.edit input{flex:1;min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}.edit button{min-height:42px;border:1px solid var(--line);border-radius:8px;padding:0 12px;cursor:pointer;background:var(--ink);color:var(--panel);font-weight:600}
+.pen{border:0;background:none;color:var(--mute);cursor:pointer;font-size:13px;text-decoration:underline;padding:4px 0}
 .hint{padding:8px 18px;font-size:13px;color:var(--mute);background:var(--bg);border-bottom:1px solid var(--line)}
 .card h2{font-size:22px;line-height:1.15;margin:2px 0 2px}
 .card .meta{color:var(--mute);font-size:13px}
@@ -180,7 +185,7 @@ map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution
 async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);return r.json();}
 
 Promise.resolve(['d-p','d-b','d-c','d-l'].map(i=>JSON.parse(document.getElementById(i).textContent))).then(([P,B,D,LT])=>{
- C=D.condos;L=D.lancamentos;C.forEach(c=>byCod[c.cod]=c);IM=D.imoveis||[];IM.forEach(i=>{if(i.cod&&byCod[i.cod])(byCod[i.cod].im=byCod[i.cod].im||[]).push(i);});CZ=C.filter(c=>c.im).map(c=>c.cod);
+ C=D.condos;L=D.lancamentos;C.forEach(c=>byCod[c.cod]=c);applyEd();IM=D.imoveis||[];IM.forEach(i=>{if(i.cod&&byCod[i.cod])(byCod[i.cod].im=byCod[i.cod].im||[]).push(i);});CZ=C.filter(c=>c.im).map(c=>c.cod);
  const go=()=>{buildMap(P,B,LT);$('#load').remove();const h=location.hash.slice(1).toUpperCase();if(byCod[h])map.once('idle',()=>select(h,true));};
  map.loaded()?go():map.on('load',go);
  buildUI();
@@ -248,6 +253,14 @@ function buildUI(){
  setArea(a0,false);
 }
 
+let ED={};try{ED=JSON.parse(localStorage.getItem('cz_nomes')||'{}')}catch(_){ED={}}
+function applyEd(){for(const k in ED){const c=byCod[k];if(!c)continue;if(!c._orig)c._orig={nome:c.nome,nome_exib:c.nome_exib,cat:c.cat};const n=ED[k].trim();if(n){c.nome=n;c.nome_exib=n;if(c._orig.cat==='ident')c.cat='res';}else{Object.assign(c,c._orig);}}edBar();}
+function edBar(){const n=Object.keys(ED).length,b=$('#edbar');if(!b)return;b.hidden=!n;if(!n)return;
+ b.innerHTML='<span>'+n+' nome'+(n>1?'s editados':' editado')+' só neste navegador.</span><button id="edCp">Copiar para enviar ao Claude</button><button id="edClr">Desfazer edições</button>';
+ $('#edCp').onclick=async e=>{const t='Nomes editados no mapa:\n'+Object.entries(ED).map(([k,v])=>k+' = '+v).join('\n');try{await navigator.clipboard.writeText(t);e.target.textContent='Copiado';}catch(_){e.target.textContent='Não foi possível copiar';}};
+ $('#edClr').onclick=()=>{for(const k in ED){const c=byCod[k];if(c&&c._orig)Object.assign(c,c._orig);}ED={};try{localStorage.removeItem('cz_nomes')}catch(_){}refreshAll();};}
+function saveName(cod,n){ED[cod]=n;try{localStorage.setItem('cz_nomes',JSON.stringify(ED))}catch(_){}applyEd();refreshAll();select(cod,false);}
+function refreshAll(){edBar();buildLabels();render();renderIm();if(sel)select(sel,false);}
 let drawArea=()=>{};
 let LB=[];
 const short=n=>n.replace(/^(Condom[ií]nio|Edif[ií]cio)\s+/i,'').replace(/^(Edif[ií]cio|Residencial)\s+(?=\S+\s)/i,'');
@@ -302,7 +315,7 @@ function select(cod,fly){
  const row=(k,v)=>v?'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>':'';
  const gm='https://www.google.com/maps/search/?api=1&query='+c.lat+','+c.lon;
  const sv='https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+c.lat+','+c.lon;
- card.innerHTML='<button class="back x"><span aria-hidden="true">←</span> Voltar para a lista</button><div class="meta">'+c.cod+' · '+esc(CAT[c.cat])+'</div><h2>'+esc(c.nome_exib)+'</h2><div class="meta">'+esc(c.endereco||(c.rua_proxima?'Perto de '+c.rua_proxima:'Endereço a confirmar'))+'</div>'+
+ card.innerHTML='<button class="back x"><span aria-hidden="true">←</span> Voltar para a lista</button><div class="meta">'+c.cod+' · '+esc(CAT[c.cat])+'</div><h2>'+esc(c.nome_exib)+'</h2><button class="pen" id="pen">'+(c.cat==='ident'?'Sei o nome deste condomínio':'Editar nome')+'</button><div class="edit" id="edf" hidden><input id="edn" value="'+esc(c.nome||'')+'" placeholder="Nome do condomínio" aria-label="Nome do condomínio"><button id="eds">Salvar</button></div><div class="meta">'+esc(c.endereco||(c.rua_proxima?'Perto de '+c.rua_proxima:'Endereço a confirmar'))+'</div>'+
   (c.cat==='pin'?'':c.cat==='casas'?'<div class="big"><div style="grid-column:span 2"><b>'+(c.area_proj/10000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' ha</b><span>área aproximada</span></div><div><b>'+(c.blocos||'n/d')+'</b><span>casas no mapa</span></div></div>':c.blocos?'<div class="big"><div><b>'+(c.andares_max??'n/d')+'</b><span>andares</span></div><div><b>'+(c.torres??0)+'</b><span>torres</span></div><div><b>'+c.blocos+'</b><span>blocos no mapa</span></div></div>':'<div class="big"><div style="grid-column:span 3"><b>'+(c.area_proj/10000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' ha</b><span>área aproximada do condomínio</span></div></div>')+
   imHTML(c.im)+'<dl>'+row('Bairro oficial',c.bairro_osm)+(c.blocos&&c.cat!=='casas'?row('Projeção',c.area_proj+' m² de construção no solo'):'')+row('Metragem',c.metragem)+row('Dormitórios',c.dorms)+row('Vagas',c.vagas)+row('Condomínio',c.cond_mes)+row('IPTU',c.iptu)+row('Preço ref.',c.preco_ref)+row('Lazer',c.lazer)+row('Obs.',c.obs)+row('Fonte',c.fonte_mercado)+'</dl>'+
   (c.cat==='ident'?'<p class="flag">Nome não cadastrado no mapa. Confirme na portaria ou pela fachada e anote na planilha de captação com o código '+c.cod+'.</p>':'')+
@@ -310,6 +323,9 @@ function select(cod,fly){
  card.hidden=false;document.querySelector('aside').classList.add('det');card.scrollTop=0;
  if(window.innerWidth<=820)setTimeout(()=>document.querySelector('aside').scrollIntoView({behavior:'smooth'}),300);
  card.querySelector('.x').onclick=()=>select(null);
+ $('#pen').onclick=()=>{$('#edf').hidden=false;$('#edn').focus();};
+ $('#eds').onclick=()=>{const v=$('#edn').value.trim();if(v)saveName(c.cod,v);};
+ $('#edn').onkeydown=e=>{if(e.key==='Enter')$('#eds').click();};
  card.querySelector('#cp').onclick=async e=>{const t=[c.cod+' '+c.nome_exib,c.endereco||(c.rua_proxima?'Perto de '+c.rua_proxima:'Endereço a confirmar'),'Andares: '+(c.andares_max??'n/d')+' | Torres: '+(c.torres??0),'Bairro oficial: '+c.bairro_osm,'Mapa: '+gm].join('\n');try{await navigator.clipboard.writeText(t);e.target.textContent='Copiado';}catch(_){e.target.textContent='Não foi possível copiar';}};
  if(fly){const it=document.querySelector('.item[data-c="'+cod+'"]');if(it&&window.innerWidth>820)it.scrollIntoView({block:'nearest'});}
  map.easeTo({center:[c.lon,c.lat],zoom:c.blocos||c.cat==='pin'?Math.max(map.getZoom(),17):16,duration:900});
